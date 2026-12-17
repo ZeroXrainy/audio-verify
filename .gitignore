@@ -1,0 +1,28 @@
+# 打包产物
+dist/
+build/
+*.spec
+
+# 外部二进制：自行下载 ffmpeg/ffprobe 放入 bin/
+bin/*.exe
+bin/*.dll
+
+# 缓存与字节码
+cache/
+__pycache__/
+*.py[cod]
+
+# 分析报告：含真实曲名与频谱图，不入库
+reports/
+
+# 含本机路径的交接文档
+HANDOVER.md
+
+# 工具/系统垃圾
+.trash/
+.mnemon/
+Thumbs.db
+.DS_Store
+desktop.ini
+.ptc-repl-*.js
+.dsh-*.js

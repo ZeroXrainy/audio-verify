@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音频假无损检测</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="shell">
+  <header class="head">
+    <h1>音频假无损检测</h1>
+    <p class="sub" id="sysinfo">正在检查运行环境…</p>
+  </header>
+
+  <section class="panel">
+    <div class="field">
+      <label for="path">音乐文件夹</label>
+      <div class="row">
+        <input id="path" type="text" placeholder="D:\Music" autocomplete="off" spellcheck="false">
+        <button id="browse" class="ghost" type="button">选择</button>
+      </div>
+    </div>
+
+    <details class="opts">
+      <summary>选项</summary>
+      <div class="opts-grid">
+        <div class="field">
+          <label for="strictness">判定严格度</label>
+          <select id="strictness">
+            <option value="strict">严格（现代数字录音）</option>
+            <option value="standard" selected>标准</option>
+            <option value="loose">宽松（老录音、古典）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="workers">并发数</label>
+          <input id="workers" type="number" min="1" max="16" value="4">
+        </div>
+        <div class="field">
+          <label for="spectral">频谱图</label>
+          <select id="spectral">
+            <option value="flagged" selected>只给可疑与不合格</option>
+            <option value="all">全部生成</option>
+            <option value="none">不生成</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="segments">取样段数</label>
+          <input id="segments" type="number" min="1" max="12" value="6">
+        </div>
+        <label class="check"><input id="detect_hires" type="checkbox" checked> 检测伪 Hi-Res</label>
+        <label class="check"><input id="detect_depth" type="checkbox" checked> 检测伪位深</label>
+        <label class="check"><input id="detect_stereo" type="checkbox" checked> 检测假立体声</label>
+        <label class="check"><input id="recursive" type="checkbox" checked> 递归子目录</label>
+        <label class="check"><input id="use_cache" type="checkbox" checked> 使用缓存</label>
+      </div>
+    </details>
+
+    <div class="actions">
+      <button id="start" class="primary" type="button">开始分析</button>
+      <button id="stop" class="danger" type="button" hidden>停止</button>
+      <span class="hint" id="hint"></span>
+    </div>
+  </section>
+
+  <section class="progress-wrap" id="progressWrap" hidden>
+    <div class="bar"><div class="fill" id="barFill"></div></div>
+    <p class="muted" id="progressText"></p>
+  </section>
+
+  <section class="done" id="doneWrap" hidden>
+    <button id="openReport" class="primary" type="button">查看本次报告</button>
+    <button id="openCsv" class="ghost" type="button">下载 CSV</button>
+    <span class="muted" id="doneText"></span>
+  </section>
+
+  <section class="history">
+    <button id="toggleHistory" class="link" type="button">历史报告</button>
+    <ul id="historyList" class="history-list" hidden></ul>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

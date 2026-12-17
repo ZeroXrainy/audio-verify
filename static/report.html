@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音频假无损检测报告</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --bg: #f6f7f9; --panel: #fff; --ink: #1b1d22; --muted: #6b7078;
+  --line: #e4e6ea; --accent: #2f6fed;
+  --fail: #cf3f3f; --fail-bg: #fdf4f4;
+  --suspect: #9a6b00; --suspect-bg: #fdf9ee;
+  --pass: #27795a; --pass-bg: #fff;
+  --lossy: #7a7f87; --lossy-bg: #fafafb;
+}
+html, body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+.wrap { max-width: 1180px; margin: 0 auto; padding: 32px 22px 72px; }
+h1 { margin: 0 0 4px; font-size: 22px; font-weight: 620; }
+.meta { margin: 0 0 16px; color: var(--muted); font-size: 12.5px; word-break: break-all; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.stat {
+  border: 1px solid var(--line); background: var(--panel); border-radius: 9px;
+  padding: 8px 14px; font-size: 13px; min-width: 96px;
+}
+.stat b { display: block; font-size: 19px; font-weight: 640; line-height: 1.3; }
+.stat.fail b { color: var(--fail); }
+.stat.suspect b { color: var(--suspect); }
+.stat.pass b { color: var(--pass); }
+.stat.lossy b { color: var(--lossy); }
+
+.toolbar {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.filters button {
+  font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+}
+.filters button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+input[type="search"] {
+  flex: 1; min-width: 180px; padding: 7px 11px; border: 1px solid var(--line);
+  border-radius: 8px; font: inherit; font-size: 13px; outline: none; background: #fff;
+}
+input[type="search"]:focus { border-color: var(--accent); }
+.toolbar > button {
+  font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 8px;
+  border: 1px solid var(--line); background: #fff; cursor: pointer;
+}
+
+.table-wrap {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 11px;
+  overflow: auto; max-height: 62vh;
+}
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th {
+  position: sticky; top: 0; z-index: 1;
+  background: #f2f3f6; text-align: left; font-weight: 560; color: var(--muted);
+  padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  cursor: pointer; user-select: none;
+}
+thead th:hover { color: var(--ink); }
+tbody td { padding: 8px 12px; border-bottom: 1px solid #f1f2f5; vertical-align: top; }
+tbody tr { cursor: pointer; }
+tbody tr:hover td { background: #f7f9fd; }
+tbody tr.fail td { background: var(--fail-bg); }
+tbody tr.suspect td { background: var(--suspect-bg); }
+tbody tr.lossy td { background: var(--lossy-bg); color: #5b6068; }
+tbody tr.sel td { outline: 2px solid var(--accent); outline-offset: -2px; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.badge {
+  display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px;
+  border: 1px solid transparent; white-space: nowrap;
+}
+.badge.fail { color: var(--fail); border-color: #f1cccc; background: #fff; }
+.badge.suspect { color: var(--suspect); border-color: #f0e0b8; background: #fff; }
+.badge.pass { color: var(--pass); border-color: #cfe6db; background: #fff; }
+.badge.lossy { color: var(--lossy); border-color: #e0e2e6; background: #fff; }
+
+.detail {
+  margin-top: 18px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 11px; padding: 18px 20px;
+}
+.detail h2 { font-size: 15px; margin: 0 0 3px; word-break: break-all; }
+.detail .path { color: var(--muted); font-size: 12px; margin: 0 0 14px; word-break: break-all; }
+.detail img { max-width: 100%; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 14px; }
+.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 18px; margin-bottom: 14px; }
+.kv div { font-size: 12.5px; }
+.kv span { color: var(--muted); display: block; font-size: 11.5px; }
+ul.reasons { margin: 0 0 12px; padding-left: 18px; font-size: 13px; }
+ul.reasons li { margin-bottom: 3px; }
+.note { font-size: 12.5px; color: var(--muted); }
+.empty { padding: 40px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>音频假无损检测报告</h1>
+  <p class="meta" id="meta"></p>
+  <div class="stats" id="stats"></div>
+
+  <div class="toolbar">
+    <div class="filters" id="filters"></div>
+    <input id="search" type="search" placeholder="按文件名或路径筛选">
+    <button id="exportCsv" type="button">导出当前筛选为 CSV</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th data-key="name">文件</th>
+          <th data-key="container">容器</th>
+          <th data-key="declared">声明</th>
+          <th data-key="cut">截止</th>
+          <th data-key="verdict">判定</th>
+          <th data-key="score">置信</th>
+          <th>说明</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <section class="detail" id="detail" hidden></section>
+</div>
+
+<script type="application/json" id="report-data">__REPORT_DATA__</script>
+<script>
+(function () {
+  var DATA = JSON.parse(document.getElementById("report-data").textContent);
+  var LABELS = { pass: "合格", suspect: "可疑", fail: "不合格", error: "解码失败", lossy: "有损格式" };
+  var ORDER = { fail: 0, suspect: 1, error: 2, lossy: 3, pass: 4 };
+  var state = { filter: "all", query: "", sortKey: "verdict", sortAsc: true, selected: null };
+
+  function esc(value) {
+    return String(value === null || value === undefined ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function khz(value) {
+    var n = Number(value);
+    if (!n || n <= 0) { return "-"; }
+    return (n / 1000).toFixed(1) + "k";
+  }
+
+  function declaredText(f) {
+    var d = f.declared || {};
+    var rate = d.sample_rate ? Math.round(Number(d.sample_rate) / 1000) + "k" : "?";
+    var bits = d.bits ? d.bits + "bit" : "";
+    return rate + (bits ? " / " + bits : "");
+  }
+
+  function renderMeta() {
+    document.getElementById("meta").textContent =
+      "分析目录：" + (DATA.root || "") + "　·　生成时间：" + (DATA.created_at || "") +
+      "　·　报告 ID：" + (DATA.id || "");
+    var s = DATA.summary || {};
+    var items = [
+      ["", "文件总数", s.total || 0],
+      ["fail", "不合格", s.fail || 0],
+      ["suspect", "可疑", s.suspect || 0],
+      ["pass", "合格", s.pass || 0],
+      ["lossy", "有损源", s.lossy || 0],
+      ["lossy", "失败", s.error || 0]
+    ];
+    document.getElementById("stats").innerHTML = items.map(function (it) {
+      return '<div class="stat ' + it[0] + '"><b>' + it[2] + "</b>" + it[1] + "</div>";
+    }).join("");
+  }
+
+  function renderFilters() {
+    var s = DATA.summary || {};
+    var defs = [
+      ["all", "全部 " + (s.total || 0)],
+      ["fail", "不合格 " + (s.fail || 0)],
+      ["suspect", "可疑 " + (s.suspect || 0)],
+      ["pass", "合格 " + (s.pass || 0)],
+      ["lossy", "有损源 " + (s.lossy || 0)],
+      ["error", "失败 " + (s.error || 0)]
+    ];
+    document.getElementById("filters").innerHTML = defs.map(function (d) {
+      var on = d[0] === state.filter ? " on" : "";
+      return '<button type="button" class="' + on.trim() + '" data-filter="' + d[0] + '">' + esc(d[1]) + "</button>";
+    }).join("");
+  }
+
+  function visibleFiles() {
+    var list = (DATA.files || []).slice();
+    if (state.filter !== "all") {
+      list = list.filter(function (f) { return f.verdict === state.filter; });
+    }
+    if (state.query) {
+      var q = state.query.toLowerCase();
+      list = list.filter(function (f) {
+        return (f.name || "").toLowerCase().indexOf(q) >= 0 ||
+               (f.rel || "").toLowerCase().indexOf(q) >= 0;
+      });
+    }
+    var key = state.sortKey;
+    list.sort(function (a, b) {
+      var av, bv;
+      if (key === "verdict") {
+        av = ORDER[a.verdict] === undefined ? 9 : ORDER[a.verdict];
+        bv = ORDER[b.verdict] === undefined ? 9 : ORDER[b.verdict];
+      } else if (key === "cut") {
+        av = (a.metrics && a.metrics.f_cut) || 0;
+        bv = (b.metrics && b.metrics.f_cut) || 0;
+      } else if (key === "score") {
+        av = a.confidence || 0;
+        bv = b.confidence || 0;
+      } else if (key === "declared") {
+        av = (a.declared && a.declared.sample_rate) || 0;
+        bv = (b.declared && b.declared.sample_rate) || 0;
+      } else {
+        av = String(a[key] || "").toLowerCase();
+        bv = String(b[key] || "").toLowerCase();
+      }
+      if (av < bv) { return state.sortAsc ? -1 : 1; }
+      if (av > bv) { return state.sortAsc ? 1 : -1; }
+      return 0;
+    });
+    return list;
+  }
+
+  function renderTable() {
+    var list = visibleFiles();
+    var tbody = document.getElementById("tbody");
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty">没有匹配的文件</td></tr>';
+      return;
+    }
+    var html = [];
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      var cls = f.verdict === "fail" ? "fail" : (f.verdict === "suspect" ? "suspect" : (f.verdict === "lossy" ? "lossy" : ""));
+      var selected = state.selected && state.selected.path === f.path ? " sel" : "";
+      var badge = '<span class="badge ' + cls + '">' + esc(LABELS[f.verdict] || f.verdict) + "</span>";
+      var reason = (f.reasons || []).join("；");
+      html.push(
+        '<tr class="' + cls + selected + '" data-path="' + esc(f.path) + '">' +
+        "<td>" + esc(f.name) + (f.spectrum ? ' <span class="note">图</span>' : "") + "</td>" +
+        "<td>" + esc((f.container || "").toUpperCase()) + "</td>" +
+        '<td class="num">' + esc(declaredText(f)) + "</td>" +
+        '<td class="num">' + esc(khz(f.metrics && f.metrics.f_cut)) + "</td>" +
+        "<td>" + badge + "</td>" +
+        '<td class="num">' + (f.confidence || 0) + "</td>" +
+        "<td>" + esc(reason.length > 90 ? reason.slice(0, 90) + "…" : reason) + "</td>" +
+        "</tr>"
+      );
+    }
+    tbody.innerHTML = html.join("");
+  }
+
+  function kvRow(label, value) {
+    return "<div><span>" + esc(label) + "</span>" + esc(value) + "</div>";
+  }
+
+  function showNumber(value, digits, unit) {
+    if (value === null || value === undefined || value === "") { return "-"; }
+    var n = Number(value);
+    if (!isFinite(n)) { return "-"; }
+    if (Math.abs(n) < Math.pow(10, -digits) / 2) { n = 0; }
+    return n.toFixed(digits) + (unit || "");
+  }
+
+  function showDetail(f) {
+    var box = document.getElementById("detail");
+    if (!f) { box.hidden = true; return; }
+    var m = f.metrics || {};
+    var b = f.bitdepth || {};
+    var d = f.declared || {};
+    var parts = [];
+    parts.push("<h2>" + esc(f.name) + "</h2>");
+    parts.push('<p class="path">' + esc(f.path) + "</p>");
+    if (f.spectrum) {
+      parts.push('<img src="' + esc(f.spectrum) + '" alt="频谱图">');
+    }
+    parts.push('<div class="kv">');
+    parts.push(kvRow("声明采样率", showNumber(d.sample_rate, 0, " Hz")));
+    parts.push(kvRow("实测采样率", showNumber(m.sample_rate, 0, " Hz")));
+    parts.push(kvRow("声明位深", showNumber(d.bits, 0, " bit")));
+    parts.push(kvRow("有效位深", showNumber(b.effective_bits, 0, " bit")));
+    parts.push(kvRow("声道数", showNumber(d.channels, 0, "")));
+    parts.push(kvRow("比特率", showNumber(Number(d.bitrate) / 1000, 0, " kbps")));
+    parts.push(kvRow("时长", showNumber(d.duration, 1, " 秒")));
+    parts.push(kvRow("截止频率", showNumber(m.f_cut, 0, " Hz")));
+    parts.push(kvRow("截止比", showNumber(Number(m.cut_ratio) * 100, 1, "%")));
+    parts.push(kvRow("断崖落差", showNumber(m.cliff_drop, 1, " dB")));
+    parts.push(kvRow("死区落差", showNumber(m.dead_gap, 1, " dB")));
+    parts.push(kvRow("数字静音比", showNumber(Number(m.dead_silence_ratio) * 100, 1, "%")));
+    if (f.stereo && f.stereo.applicable) {
+      parts.push(kvRow("声道相关", showNumber(f.stereo.correlation, 6, "")));
+      parts.push(kvRow("声道差", showNumber(f.stereo.side_db, 1, " dB")));
+    }
+    parts.push(kvRow("耗时", (f.elapsed || 0) + " 秒"));
+    parts.push("</div>");
+
+    parts.push("<ul class=\"reasons\">");
+    (f.reasons || []).forEach(function (r) { parts.push("<li>" + esc(r) + "</li>"); });
+    parts.push("</ul>");
+
+    if (f.tag_issues && f.tag_issues.length) {
+      parts.push('<p class="note">标签问题：' + f.tag_issues.map(esc).join("；") + "</p>");
+    }
+    box.innerHTML = parts.join("");
+    box.hidden = false;
+  }
+
+  function csvCell(value) {
+    var text = String(value === null || value === undefined ? "" : value);
+    if (/[",\r\n]/.test(text)) {
+      return '"' + text.replace(/"/g, '""') + '"';
+    }
+    return text;
+  }
+
+  function exportCsv() {
+    var headers = ["文件名", "相对路径", "容器", "编码", "声明采样率", "声明位深", "有效位深",
+      "声道", "比特率", "时长", "截止频率", "截止比", "断崖(dB)", "死区差(dB)",
+      "判定", "置信度", "说明", "标签问题"];
+    var rows = [headers];
+    visibleFiles().forEach(function (f) {
+      var d = f.declared || {};
+      var m = f.metrics || {};
+      var b = f.bitdepth || {};
+      rows.push([
+        f.name, f.rel, f.container, f.codec, d.sample_rate, d.bits, b.effective_bits,
+        d.channels, d.bitrate, d.duration,
+        m.f_cut ? Math.round(m.f_cut) : "", m.cut_ratio ? m.cut_ratio.toFixed(4) : "",
+        m.cliff_drop ? m.cliff_drop.toFixed(1) : "", m.dead_gap ? m.dead_gap.toFixed(1) : "",
+        LABELS[f.verdict] || f.verdict, f.confidence,
+        (f.reasons || []).join(" | "), (f.tag_issues || []).join(" | ")
+      ]);
+    });
+    var text = rows.map(function (row) { return row.map(csvCell).join(","); }).join("\r\n");
+    var blob = new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = "audio-verify-" + (DATA.id || "report") + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  document.getElementById("filters").addEventListener("click", function (event) {
+    var btn = event.target.closest("button[data-filter]");
+    if (!btn) { return; }
+    state.filter = btn.getAttribute("data-filter");
+    state.selected = null;
+    renderFilters();
+    renderTable();
+    showDetail(null);
+  });
+
+  document.getElementById("search").addEventListener("input", function (event) {
+    state.query = event.target.value.trim();
+    renderTable();
+  });
+
+  document.querySelector("thead").addEventListener("click", function (event) {
+    var th = event.target.closest("th[data-key]");
+    if (!th) { return; }
+    var key = th.getAttribute("data-key");
+    if (state.sortKey === key) {
+      state.sortAsc = !state.sortAsc;
+    } else {
+      state.sortKey = key;
+      state.sortAsc = true;
+    }
+    renderTable();
+  });
+
+  document.getElementById("tbody").addEventListener("click", function (event) {
+    var tr = event.target.closest("tr[data-path]");
+    if (!tr) { return; }
+    var path = tr.getAttribute("data-path");
+    var file = (DATA.files || []).find(function (f) { return f.path === path; });
+    state.selected = file || null;
+    renderTable();
+    showDetail(file);
+    if (file) {
+      document.getElementById("detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  });
+
+  document.getElementById("exportCsv").addEventListener("click", exportCsv);
+
+  renderMeta();
+  renderFilters();
+  renderTable();
+})();
+</script>
+</body>
+</html>
