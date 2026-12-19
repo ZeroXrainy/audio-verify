@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
+import downloader
 import fftools
 import pipeline
 import reporter
@@ -53,6 +54,100 @@ class TaskState:
 
 TASKS: dict[str, TaskState] = {}
 TASKS_LOCK = threading.Lock()
+
+
+class DownloadTask:
+    """一次「搜索 + 下载」任务的进度。"""
+
+    def __init__(self, task_id: str, report_id: str) -> None:
+        self.id = task_id
+        self.report_id = report_id
+        self.status = "running"
+        self.total = 0
+        self.done = 0
+        self.current = ""
+        self.error = ""
+        self.log: list[str] = []
+        self.summary: dict[str, Any] = {}
+        self.report_url = ""
+        self.cancel = threading.Event()
+        self.started = time.time()
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "task": self.id,
+            "report_id": self.report_id,
+            "status": self.status,
+            "total": self.total,
+            "done": self.done,
+            "current": self.current,
+            "error": self.error,
+            "log": self.log[-80:],
+            "summary": self.summary,
+            "report_url": self.report_url,
+            "elapsed": round(time.time() - self.started, 1),
+        }
+
+
+DL_TASKS: dict[str, DownloadTask] = {}
+DL_LOCK = threading.Lock()
+
+
+def _download_task(task_id: str) -> DownloadTask | None:
+    with DL_LOCK:
+        return DL_TASKS.get(task_id)
+
+
+def _start_download(report_id: str, items: list[dict[str, Any]], options: dict[str, Any]) -> DownloadTask:
+    """检查环境 -> 起后台线程 -> 返回任务。缺 CLI 时抛 ValueError 由路由层报错。"""
+    status = downloader.cli_status()
+    if not status["found"]:
+        raise ValueError(status["hint"])
+    report_dir = REPORTS_DIR / report_id
+    if not report_dir.is_dir():
+        raise ValueError("报告不存在：" + report_id)
+    if not items:
+        raise ValueError("没有选中任何歌曲")
+
+    task = DownloadTask(time.strftime("%H%M%S") + "-dl-" + str(int(time.time() * 1000) % 1000), report_id)
+    with DL_LOCK:
+        DL_TASKS[task.id] = task
+        if len(DL_TASKS) > 8:
+            for key in sorted(DL_TASKS, key=lambda k: DL_TASKS[k].started)[: len(DL_TASKS) - 8]:
+                if DL_TASKS[key].status != "running":
+                    DL_TASKS.pop(key, None)
+
+    def on_event(event: dict[str, Any]) -> None:
+        kind = event.get("type")
+        phase = event.get("phase")
+        if kind == "item" and phase == "start":
+            task.total = int(event.get("total") or 0)
+            task.current = str(event.get("title") or "")
+            task.log.append("搜索 [" + str(event.get("index")) + "/" + str(event.get("total")) + "] "
+                            + str(event.get("title") or ""))
+        elif kind == "item" and phase == "downloading":
+            task.log.append("  下载 " + str(event.get("title") or ""))
+        elif kind == "item" and phase == "done":
+            task.done = int(event.get("index") or 0)
+            score = event.get("score")
+            label = downloader.STATUS_LABEL.get(str(event.get("status")), str(event.get("status")))
+            task.log.append("  " + label + ("（" + str(score) + " 分）" if score is not None else "")
+                            + " " + str(event.get("title") or ""))
+
+    def worker() -> None:
+        try:
+            payload = downloader.run(items, options, on_event=on_event, cancel=task.cancel)
+            target = downloader.write_report(report_dir, payload, report_id, str(report_dir))
+            task.report_url = f"/reports/{report_id}/download/report.html"
+            task.summary = payload.get("summary") or {}
+            task.status = "cancelled" if task.cancel.is_set() else "done"
+            task.log.append("完成，报表：" + str(target))
+        except Exception as exc:  # noqa: BLE001
+            task.status = "error"
+            task.error = str(exc)
+
+    threading.Thread(target=worker, name="download", daemon=True).start()
+    return task
 
 
 def _active_task() -> TaskState | None:
@@ -232,6 +327,40 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/reports":
             self._send_json({"reports": reporter.list_reports(REPORTS_DIR)})
             return
+        if route == "/api/download/status":
+            self._send_json({
+                "cli": downloader.cli_status(),
+                "reports": reporter.list_reports(REPORTS_DIR),
+            })
+            return
+        if route == "/api/download/candidates":
+            report_id = (query.get("report") or [""])[0]
+            raw_levels = (query.get("levels") or ["fail,suspect"])[0]
+            levels = [item for item in raw_levels.split(",") if item]
+            base_dir = _safe_join(REPORTS_DIR, report_id)
+            if not report_id or base_dir is None or not base_dir.is_dir():
+                self._send_json({"error": "报告不存在"}, HTTPStatus.NOT_FOUND)
+                return
+            try:
+                items = downloader.load_candidates(base_dir, levels)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json({
+                "report": report_id,
+                "levels": levels,
+                "items": items,
+                "cli": downloader.cli_status(),
+            })
+            return
+        if route == "/api/download/progress":
+            task_id = (query.get("task") or [""])[0]
+            task = _download_task(task_id)
+            if task is None:
+                self._send_json({"error": "任务不存在"}, HTTPStatus.NOT_FOUND)
+                return
+            self._send_json(task.snapshot())
+            return
         if route.startswith("/reports/"):
             self._serve_report(route[len("/reports/"):])
             return
@@ -310,6 +439,27 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
+            self._send_json({"ok": True})
+            return
+        if route == "/api/download/start":
+            report_id = str(body.get("report") or "").strip()
+            items = body.get("items") or []
+            options = body.get("options") or {}
+            try:
+                task = _start_download(report_id, items, options)
+            except ValueError as exc:
+                missing = not downloader.cli_status()["found"]
+                self._send_json({"error": str(exc), "missing_cli": missing}, HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json({"task": task.id})
+            return
+        if route == "/api/download/cancel":
+            task_id = str(body.get("task") or "")
+            task = _download_task(task_id)
+            if task is None:
+                self._send_json({"error": "任务不存在"}, HTTPStatus.NOT_FOUND)
+                return
+            task.cancel.set()
             self._send_json({"ok": True})
             return
         self._send_json({"error": "未找到"}, HTTPStatus.NOT_FOUND)

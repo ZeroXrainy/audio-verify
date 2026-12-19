@@ -220,3 +220,48 @@ button.link {
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* ---------- 修复下载 ---------- */
+.dl-panel h2 { font-size: 15px; margin: 0 0 8px; font-weight: 600; }
+.dl-panel .sub { margin: 0 0 12px; }
+.ok-text { color: var(--ok); }
+.warn-text { color: var(--warn); }
+.dl-list { max-height: 460px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; background: #fff; }
+.dl-row { display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #f0f1f4; align-items: flex-start; cursor: pointer; }
+.dl-row:last-child { border-bottom: none; }
+.dl-row:hover { background: #f7f8fa; }
+.dl-row input { margin-top: 4px; }
+.dl-row .dl-main { flex: 1; min-width: 0; }
+.dl-row .dl-name { word-break: break-all; }
+.dl-row .dl-meta { color: var(--muted); font-size: 12px; margin-top: 2px; word-break: break-all; }
+.dl-log { margin: 8px 0 0; max-height: 220px; overflow: auto; background: #f7f8fa; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; line-height: 1.65; color: #3a3f47; white-space: pre-wrap; word-break: break-all; }
+
+/* ---------- 顶栏与页面切换 ---------- */
+.head-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.top-nav { display: inline-flex; gap: 4px; background: #eef0f4; border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
+.nav-btn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px; padding: 8px 22px; border-radius: 8px; cursor: pointer; transition: background .15s, color .15s; }
+.nav-btn:hover { color: var(--ink); background: #fff; }
+.nav-btn.active { background: #fff; color: var(--accent); font-weight: 560; box-shadow: 0 1px 2px rgba(16, 24, 40, .07); }
+
+/* ---------- 下载页 ---------- */
+.dl-report-field { margin-top: 4px; }
+.big-select {
+  width: 100%; height: 52px; font-size: 15px; padding: 0 40px 0 14px;
+  background-color: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+  cursor: pointer; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #6b7078 50%), linear-gradient(135deg, #6b7078 50%, transparent 50%);
+  background-position: calc(100% - 20px) 23px, calc(100% - 14px) 23px;
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
+.big-select:hover { border-color: #cfd3db; }
+.big-select:focus { outline: none; border-color: var(--accent); }
+#dlReportInfo { margin: 9px 0 0; font-size: 12.5px; line-height: 1.65; word-break: break-all; }
+
+.notice { border: 1px solid #f0cfcf; background: #fdf5f5; border-radius: 10px; padding: 18px 20px; }
+.notice strong { display: block; font-size: 15px; margin-bottom: 8px; color: var(--danger); }
+.notice p { margin: 0; color: #7a5b5b; line-height: 1.75; word-break: break-all; }
+
+.dl-level-row { margin-top: 16px; }
+.dl-action-row { margin-top: 12px; align-items: center; flex-wrap: wrap; }
+.view[hidden] { display: none; }

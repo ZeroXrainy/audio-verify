@@ -121,6 +121,7 @@ def _empty_result(path: Path, root: Path, meta: dict[str, Any] | None, message: 
         "codec": (meta or {}).get("codec", ""),
         "source_kind": "unknown",
         "declared": (meta or {}).get("declared", {}),
+        "track": (meta or {}).get("track", {}) or {},
         "metrics": None,
         "bitdepth": None,
         "stereo": None,
@@ -227,6 +228,7 @@ def analyze_file(path: Path, root: Path, opts: Options, t: analysis.Thresholds) 
         "codec": meta.get("codec", ""),
         "source_kind": "lossless",
         "declared": declared,
+        "track": meta.get("track", {}) or {},
         "metrics": metrics.to_dict(),
         "bitdepth": bitdepth,
         "stereo": stereo,
@@ -339,6 +341,9 @@ def run_analysis(
             emit()
             break
         cached = cache.get(path, opt_key) if (cache and opts.use_cache) else None
+        # 旧版缓存没有 track 字段，直接判失效，让这条重新分析一次
+        if cached is not None and "track" not in cached:
+            cached = None
         if cached is not None:
             results[index] = cached
             progress.done += 1

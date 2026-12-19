@@ -128,6 +128,31 @@ def read_probe(path: str | Path) -> dict[str, Any]:
     return out
 
 
+def pick_track_tags(tags: dict[str, Any]) -> dict[str, str]:
+    """从容器标签里取歌名/歌手/专辑，兼容 Vorbis、ID3、MP4 几套键名。"""
+    lowered: dict[str, str] = {}
+    for key, value in (tags or {}).items():
+        try:
+            text = str(value).strip()
+        except Exception:  # noqa: BLE001
+            continue
+        if key and text:
+            lowered.setdefault(str(key).lower(), text)
+
+    def pick(*names: str) -> str:
+        for name in names:
+            value = lowered.get(name.lower(), "")
+            if value:
+                return value
+        return ""
+
+    return {
+        "title": pick("title", "tit2", "tt2", "©nam", "songname", "tracktitle"),
+        "artist": pick("artist", "tpe1", "©art", "author", "performer", "albumartist"),
+        "album": pick("album", "talb", "©alb", "albumtitle"),
+    }
+
+
 def collect(path: str | Path) -> dict[str, Any]:
     """合并两路信息，产出统一的元数据视图。"""
     p = Path(path)
@@ -172,6 +197,7 @@ def collect(path: str | Path) -> dict[str, Any]:
         "codec": codec,
         "is_dsd": codec.startswith("dsd") or suffix in ("dsf", "dff"),
         "declared": declared,
+        "track": pick_track_tags(muta.get("tags") or {}),
         "mutagen": {k: v for k, v in muta.items() if k != "encoder_text"},
         "probe": probe,
         "lossy_hint": lossy_hint,

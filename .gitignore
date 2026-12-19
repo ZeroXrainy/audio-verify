@@ -18,6 +18,9 @@ reports/
 # 含本机路径的交接文档
 HANDOVER.md
 
+# 第三方下载程序（体积大，不属于本项目源码）
+MusicDl/
+
 # 工具/系统垃圾
 .trash/
 .mnemon/
